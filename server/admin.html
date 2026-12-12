@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voice Check — Admin SQL Studio</title>
+    <style>
+      :root {
+        --bg: #0A0A0B;
+        --panel: #111113;
+        --card: #1A1A1E;
+        --border: #26262B;
+        --text: #EDEDED;
+        --muted: #9CA3AF;
+        --cyan: #6ED3CF;
+        --amber: #FFB454;
+        --coral: #FF7A6E;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        padding: 24px;
+      }
+      .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+      .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+      .title { font-size: 20px; font-weight: 700; letter-spacing: 0.04em; display: flex; align-items: center; gap: 10px; }
+      .badge { font-size: 11px; padding: 4px 10px; border-radius: 999px; background: rgba(110, 211, 207, 0.14); color: var(--cyan); border: 1px solid rgba(110, 211, 207, 0.35); }
+      .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+      button, a.btn {
+        background: var(--card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 9px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button.primary { background: var(--cyan); color: #0A0A0B; border-color: transparent; }
+      .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+      .stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+      .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+      .stat-val { font-size: 28px; font-weight: 700; font-family: ui-monospace, monospace; margin-top: 6px; color: var(--cyan); }
+      .tabs { display: flex; gap: 8px; }
+      .tab.active { border-color: var(--cyan); color: var(--cyan); background: rgba(110, 211, 207, 0.08); }
+      .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; overflow: hidden; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+      th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+      .mono { font-family: ui-monospace, monospace; }
+      textarea {
+        width: 100%;
+        min-height: 92px;
+        background: #0A0A0B;
+        color: var(--cyan);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        font-family: ui-monospace, monospace;
+        font-size: 13px;
+        resize: vertical;
+      }
+      .presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+      .preset { font-size: 11px; padding: 6px 10px; border-radius: 8px; }
+      .err { color: var(--coral); font-size: 13px; margin-top: 8px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="header">
+        <div class="title">
+          <span>VOICE CHECK • SQL DATABASE STUDIO</span>
+          <span class="badge">SQLite • Live Relational DB</span>
+        </div>
+        <div class="actions">
+          <button onclick="loadTables()">Refresh Tables</button>
+          <a class="btn" href="/api/admin/export.sql">Export .SQL (Postgres/Oracle)</a>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat-card"><div class="stat-label">Registered Users</div><div class="stat-val" id="s-users">0</div></div>
+        <div class="stat-card"><div class="stat-label">Total Drives</div><div class="stat-val" id="s-drives">0</div></div>
+        <div class="stat-card"><div class="stat-label">Total Check-Ins</div><div class="stat-val" id="s-checks">0</div></div>
+        <div class="stat-card"><div class="stat-label">Total XP Earned</div><div class="stat-val" id="s-xp">0</div></div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" id="tab-users" onclick="setTab('users')">Table: users</button>
+        <button class="tab" id="tab-daily" onclick="setTab('daily')">Table: daily_usage</button>
+        <button class="tab" id="tab-sql" onclick="setTab('sql')">Interactive SQL Query</button>
+      </div>
+
+      <div class="panel" id="panel-users">
+        <div class="table-wrap"><table id="tbl-users"></table></div>
+      </div>
+
+      <div class="panel" id="panel-daily" style="display:none;">
+        <div class="table-wrap"><table id="tbl-daily"></table></div>
+      </div>
+
+      <div class="panel" id="panel-sql" style="display:none;">
+        <textarea id="sql-input">SELECT name, email, total_drives, total_check_ins, xp FROM users ORDER BY xp DESC;</textarea>
+        <div class="presets">
+          <button class="preset" onclick="setPreset('SELECT * FROM users ORDER BY xp DESC;')">All Users</button>
+          <button class="preset" onclick="setPreset('SELECT d.date, u.name, d.drive_minutes, d.check_ins, d.alert_count, d.slow_count, d.missed_count, d.xp_earned FROM daily_usage d JOIN users u ON d.uid = u.uid ORDER BY d.date DESC;')">Daily Usage Joined</button>
+          <button class="preset" onclick="setPreset('SELECT date, SUM(check_ins) AS total_checks, SUM(missed_count) AS total_missed FROM daily_usage GROUP BY date ORDER BY date DESC;')">Fatigue by Date</button>
+          <button class="preset" onclick="setPreset('PRAGMA table_info(daily_usage);')">Schema Info</button>
+          <button class="primary" onclick="runSql()">Run SQL Query</button>
+        </div>
+        <div id="sql-error" class="err"></div>
+        <div class="table-wrap"><table id="tbl-sql"></table></div>
+      </div>
+    </div>
+
+    <script>
+      let currentData = { users: [], dailyUsage: [] };
+
+      function setTab(name) {
+        ['users', 'daily', 'sql'].forEach((t) => {
+          document.getElementById('panel-' + t).style.display = t === name ? 'block' : 'none';
+          document.getElementById('tab-' + t).classList.toggle('active', t === name);
+        });
+      }
+
+      function renderTable(elId, rows) {
+        const el = document.getElementById(elId);
+        if (!rows || rows.length === 0) {
+          el.innerHTML = '<tr><td>No rows found.</td></tr>';
+          return;
+        }
+        const cols = Object.keys(rows[0]);
+        const head = '<thead><tr>' + cols.map((c) => '<th>' + c + '</th>').join('') + '</tr></thead>';
+        const body = '<tbody>' + rows.map((r) => '<tr>' + cols.map((c) => '<td class="mono">' + (r[c] ?? 'NULL') + '</td>').join('') + '</tr>').join('') + '</tbody>';
+        el.innerHTML = head + body;
+      }
+
+      async function loadTables() {
+        const res = await fetch('/api/admin/tables');
+        currentData = await res.json();
+        document.getElementById('s-users').textContent = currentData.users.length;
+        document.getElementById('s-drives').textContent = currentData.users.reduce((s, u) => s + u.total_drives, 0);
+        document.getElementById('s-checks').textContent = currentData.users.reduce((s, u) => s + u.total_check_ins, 0);
+        document.getElementById('s-xp').textContent = currentData.users.reduce((s, u) => s + u.xp, 0);
+        renderTable('tbl-users', currentData.users);
+        renderTable('tbl-daily', currentData.dailyUsage);
+      }
+
+      function setPreset(q) {
+        document.getElementById('sql-input').value = q;
+        runSql();
+      }
+
+      async function runSql() {
+        const sql = document.getElementById('sql-input').value;
+        const errEl = document.getElementById('sql-error');
+        errEl.textContent = '';
+        const res = await fetch('/api/admin/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sql }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.error || 'Query failed';
+          return;
+        }
+        renderTable('tbl-sql', data.rows);
+      }
+
+      loadTables();
+      runSql();
+    </script>
+  </body>
+</html>

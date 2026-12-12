@@ -24,3 +24,7 @@ dist-ssr
 *.sw?
 
 .vercel
+.env
+server/voicecheck.db*
+android/app/build/
+*.apk
